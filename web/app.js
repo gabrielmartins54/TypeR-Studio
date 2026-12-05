@@ -10327,7 +10327,12 @@
       return { pan: [-x, -y] };
     }
     if (event.altKey) return zoom();
-    if (command || event.ctrlKey || event.shiftKey) return sideways();
+    // Shift and a mouse's wheel: ten notches at once, as Photoshop on Windows does (the browser
+    // sends that wheel sideways). On a Mac Shift turns the wheel sideways, as everywhere there.
+    const leaps = event.shiftKey && mouse && !IS_MAC ? 10 : 1;
+    if (command || event.ctrlKey) return { pan: [-(y || x) * leaps, 0] };
+    if (leaps > 1) return { pan: [0, -(y || x) * leaps] };
+    if (event.shiftKey) return sideways();
     return { pan: [-x, -y] };
   };
   // The stage's place on screen while the wheel turns. A turn of the wheel comes at every
