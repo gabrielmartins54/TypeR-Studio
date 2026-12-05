@@ -232,12 +232,15 @@
       record.mySize = size;
       keepBrush(record);
     }
+    // What Brush Settings changed, laid over what the brush came with: a new brush object only
+    // when something was changed, as the engine prepares each one once
+    if (!chosen.edited) chosen.edited = record.edits ? { settings: Object.assign({}, brush.settings, record.edits), tips: brush.tips, texture: brush.texture } : brush;
     // A paper's scale is its own: the same brush at another scale of its pattern
-    let used = brush;
+    let used = chosen.edited;
     const scale = record.paperScale || 100;
     if (brush.texture && scale !== 100) {
       if (!chosen.scaled || chosen.scaledAt !== scale) {
-        chosen.scaled = { settings: brush.settings, tips: brush.tips, texture: Object.assign({}, brush.texture, { scale: (brush.texture.scale || 1) * (scale / 100) }) };
+        chosen.scaled = { settings: used.settings, tips: brush.tips, texture: Object.assign({}, brush.texture, { scale: (brush.texture.scale || 1) * (scale / 100) }) };
         chosen.scaledAt = scale;
       }
       used = chosen.scaled;
@@ -399,7 +402,7 @@
   const tabs = make("div", "library__tabs", pane);
   tabs.setAttribute("role", "tablist");
   const tabButtons = {};
-  [["brushes", "Brushes"], ["materials", "Materials"]].forEach(([id, label]) => {
+  [["brushes", "Brushes"], ["materials", "Materials"], ["settings", "Brush Settings"]].forEach(([id, label]) => {
     const button = make("button", "library__tab", tabs);
     button.type = "button";
     button.setAttribute("role", "tab");
@@ -561,17 +564,182 @@
     headEl.addEventListener("contextmenu", (event) => menuFor(event, [{ label: "Delete Group", action: () => remove(records) }]));
     return open;
   };
+  /* --------------------------------- Brush Settings --------------------------------- */
+
+  // What the Starting and ending can thin, by the engine's names (csp.js's TAPER_IDS)
+  const TAPERED = [["size", "Brush Size"], ["flow", "Brush density"], ["gap", "Gap"], ["thickness", "Thickness"], ["texture", "Texture density"], ["spraySize", "Particle size"], ["sprayDensity", "Particle density"]];
+  // The chosen brush's settings as Clip Studio's Tool property shows them. A change is kept with
+  // the brush (record.edits, laid over what it came with by preset) and the next stroke has it.
+  const settingsForm = (parent) => {
+    if (!chosen) {
+      const empty = make("div", "library__empty", parent);
+      make("p", "", empty, T("Choose a brush of the library to change its settings. The Round Brush has its own in the options bar."));
+      return;
+    }
+    const { record, brush } = chosen;
+    const base = brush.settings;
+    const s = Object.assign({}, base, record.edits);
+    const form = make("div", "bset", parent);
+    const top = make("div", "bset__top", form);
+    make("div", "bset__name", top, record.name);
+    const reset = make("button", "btn bset__reset", top, T("Reset"));
+    reset.type = "button";
+    reset.title = T("Reset to the brush's own settings");
+    reset.disabled = !record.edits;
+    reset.addEventListener("click", () => {
+      delete record.edits;
+      chosen.edited = null;
+      chosen.scaled = null;
+      keepBrush(record);
+      render();
+    });
+    // live: a slider being dragged, kept when it is let go
+    const edit = (patch, live) => {
+      record.edits = Object.assign({}, record.edits, patch);
+      chosen.edited = null;
+      chosen.scaled = null;
+      reset.disabled = false;
+      if (!live) keepBrush(record);
+    };
+    const section = (title) => make("div", "bset__head", form, T(title));
+    // A setting with its slider and its number, as in Clip Studio; `lead` a checkbox in place
+    // of its name, as its Starting and ending has
+    const slider = (label, value, min, max, unit, set, lead) => {
+      const row = make("div", "bset__row", form);
+      const range = make("input", "bset__range");
+      range.type = "range";
+      range.min = min;
+      range.max = max;
+      range.value = value;
+      if (lead) {
+        row.appendChild(lead);
+        range.setAttribute("aria-label", T(label));
+      } else {
+        const name = make("label", "bset__label", row, T(label));
+        range.id = newId();
+        name.htmlFor = range.id;
+      }
+      row.appendChild(range);
+      const number = A.numberInput(value, min, max, (next) => {
+        const v = Math.max(min, Math.min(max, Math.round(Number(next)) || 0));
+        range.value = v;
+        set(v, false);
+      });
+      number.className = "bset__number";
+      number.setAttribute("aria-label", T(label));
+      row.appendChild(number);
+      if (unit) make("span", "bset__unit", row, unit);
+      range.addEventListener("input", () => {
+        number.value = range.value;
+        set(Number(range.value), true);
+      });
+      range.addEventListener("change", () => set(Number(range.value), false));
+      return row;
+    };
+    // null as parentEl: the box is a slider's lead
+    const check = (label, on, set, parentEl = form) => {
+      const box = make("label", "bset__check", parentEl || undefined);
+      const input = make("input", "", box);
+      input.type = "checkbox";
+      input.checked = on;
+      make("span", "", box, T(label));
+      input.addEventListener("change", () => set(input.checked));
+      return box;
+    };
+
+    section("Stabilization");
+    slider("Stabilization", s.stabilize || 0, 0, 100, "", (v, live) => edit({ stabilize: v }, live));
+
+    section("Brush tip");
+    slider("Brush density", Math.round(s.flow * 100), 1, 100, "%", (v, live) => edit({ flow: v / 100 }, live));
+    slider("Gap", Math.round(s.gap * 100), 1, 2000, "%", (v, live) => edit({ gap: v / 100 }, live));
+    slider("Thickness", Math.round(s.thickness * 100), 1, 100, "%", (v, live) => edit({ thickness: v / 100 }, live));
+    slider("Angle", Math.round(s.angle || 0), -180, 180, "°", (v, live) => edit({ angle: v }, live));
+    // A brush with no picture of its own is a round tip: its hardness is the one it is drawn with
+    if (!(brush.tips && brush.tips.length)) slider("Hardness", Math.round(s.hardness * 100), 0, 100, "%", (v, live) => edit({ hardness: v / 100 }, live));
+    check("Anti-aliasing", s.antialias > 0, (on) => edit({ antialias: on ? base.antialias || 2 : 0 }));
+
+    // Starting and ending: by a length, by a share of the stroke, or a fade from the start
+    section("Starting and ending");
+    const taper = Object.assign({ type: 0, in: 0, out: 0, inRatio: 0, outRatio: 0, bySpeed: false, targets: {} }, s.taper || {});
+    taper.targets = Object.assign({}, taper.targets);
+    // Kept whole even with nothing ticked, so that its mode and minimums stay: lengths of 0 taper
+    // nothing (brush-engine.js)
+    const keepTaper = (live) => edit({ taper: Object.assign({}, taper, { targets: Object.assign({}, taper.targets) }) }, live);
+    const modeRow = make("div", "bset__row", form);
+    const modeLabel = make("label", "bset__label", modeRow, T("Specify by"));
+    const mode = make("select", "bset__select", modeRow);
+    mode.id = newId();
+    modeLabel.htmlFor = mode.id;
+    [[0, "Length"], [1, "Percent of the stroke"], [2, "Fade"]].forEach(([value, label]) => {
+      const option = make("option", "", mode, T(label));
+      option.value = value;
+    });
+    mode.value = taper.type;
+    mode.addEventListener("change", () => {
+      taper.type = Number(mode.value);
+      keepTaper(false);
+      render();
+    });
+    // A length is in the brush's own pixels: at another size the start and the end follow it
+    const defaultLength = Math.max(1, Math.round(base.size * 3));
+    const end = (which, label) => {
+      const ratio = which === "in" ? "inRatio" : "outRatio";
+      const byShare = taper.type === 1;
+      const on = byShare ? taper[ratio] > 0 : taper[which] > 0;
+      const box = check(label, on, (ticked) => {
+        if (byShare) taper[ratio] = ticked ? 0.2 : 0;
+        else taper[which] = ticked ? defaultLength : 0;
+        // Something to thin, as Clip Studio ticks Brush Size first
+        if (ticked && !Object.keys(taper.targets).length) taper.targets.size = 0;
+        keepTaper(false);
+        render();
+      }, on ? null : form);
+      if (!on) return;
+      if (byShare) slider(label, Math.round(taper[ratio] * 100), 1, 100, "%", (v, live) => { taper[ratio] = v / 100; keepTaper(live); }, box);
+      else slider(label, Math.round(taper[which]), 1, 2000, "px", (v, live) => { taper[which] = v; keepTaper(live); }, box);
+    };
+    if (taper.type === 2) end("out", "Fade");
+    else {
+      end("in", "Starting");
+      end("out", "Ending");
+    }
+    if (taper.type === 2 ? taper.out > 0 : taper.in > 0 || taper.out > 0 || taper.inRatio > 0 || taper.outRatio > 0) {
+      make("div", "bset__sub", form, T("Minimum value"));
+      TAPERED.forEach(([name, label]) => {
+        if (name === "texture" && !brush.texture) return;
+        if ((name === "spraySize" || name === "sprayDensity") && !s.spray) return;
+        const on = taper.targets[name] !== undefined;
+        const box = check(label, on, (ticked) => {
+          if (ticked) taper.targets[name] = 0;
+          else delete taper.targets[name];
+          keepTaper(false);
+          render();
+        }, on ? null : form);
+        if (on) slider(label, Math.round(taper.targets[name] * 100), 0, 100, "%", (v, live) => { taper.targets[name] = v / 100; keepTaper(live); }, box);
+      });
+    }
+  };
+
   const render = () => {
     renderTimer = 0;
     Object.keys(tabButtons).forEach((id) => {
       const { button, label } = tabButtons[id];
-      const count = lib[id].length;
+      const count = lib[id] ? lib[id].length : 0;
       button.textContent = count ? `${T(label)} (${count})` : T(label);
       button.classList.toggle("is-on", prefs.tab === id);
       button.setAttribute("aria-selected", prefs.tab === id ? "true" : "false");
     });
     const at = list.scrollTop;
     list.textContent = "";
+    foot.hidden = prefs.tab === "settings";
+    list.setAttribute("role", prefs.tab === "settings" ? "group" : "listbox");
+    if (prefs.tab === "settings") {
+      list.classList.remove("library--materials");
+      settingsForm(list);
+      list.scrollTop = at;
+      return;
+    }
     const brushes = prefs.tab === "brushes";
     list.classList.toggle("library--materials", !brushes);
     const records = brushes ? lib.brushes : lib.materials;

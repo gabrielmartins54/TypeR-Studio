@@ -953,6 +953,22 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .library__scale { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 4px; color: var(--muted); font-size: 11px; }
 .library__scale[hidden] { display: none; }
 .library__scale input { width: 46px; }
+.library__foot[hidden] { display: none; }
+/* Brush Settings: the chosen brush's settings, as Clip Studio's Tool property lists them */
+.bset { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 10px; font-size: 12px; color: var(--text); }
+.bset__top { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.bset__name { flex: 1; min-width: 0; overflow: hidden; color: var(--strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.bset__reset { flex: none; padding: 2px 8px; font-size: 11px; }
+.bset__head { margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid rgb(0 0 0 / 0.2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.bset__sub { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+.bset__row { display: grid; grid-template-columns: minmax(0, 46%) minmax(36px, 1fr) 40px 14px; align-items: center; gap: 4px; min-height: 24px; }
+.bset__label, .bset__row > .bset__check { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bset__range { width: 100%; min-width: 0; accent-color: var(--blue); }
+.bset__number { width: 100%; }
+.bset__unit { color: var(--muted); font-size: 11px; }
+.bset__select { grid-column: 2 / -1; min-width: 0; }
+.bset__check { display: flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; }
+.bset__check input { margin: 0; }
 .obar__preset { max-width: 180px; padding: 2px 8px; overflow: hidden; background: var(--ui-3); border-radius: 3px; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .obar__preset:hover { background: var(--ui-4); }
 .fxdlg__foot .fxdlg__newstyle { margin-right: auto; }
