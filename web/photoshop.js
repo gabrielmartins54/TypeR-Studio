@@ -10220,13 +10220,15 @@
     const params = clone(base.params);
     const lt = params.layerText;
     let size = 0;
+    // Not rounded: the box grows by exactly `factor`, and letters rounded bigger than it
+    // would break its lines again. Only the size shown is rounded.
     lt.textStyleRange.forEach((range) => {
       const style = range.textStyle;
-      style.size = Math.max(1, Math.round((style.impliedFontSize || style.size || 14) * factor * 10) / 10);
+      style.size = Math.max(1, (style.impliedFontSize || style.size || 14) * factor);
       style.impliedFontSize = style.size;
-      if (style.leading) style.leading = Math.round(style.leading * factor * 10) / 10;
+      if (style.leading) style.leading *= factor;
       if (style.impliedLeading) style.impliedLeading = style.leading;
-      size = style.size;
+      size = Math.round(style.size * 10) / 10;
     });
     const shape = boxShape(lt);
     if (shape) {
